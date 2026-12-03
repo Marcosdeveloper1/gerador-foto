@@ -33,19 +33,20 @@
   .thumbs img { width:60px; height:90px; display:block; border:1px solid var(--line); }
   .thumbs button { position:absolute; top:-6px; right:-6px; padding:0; width:20px; height:20px; border-radius:50%; background:#dc2626; font-size:12px; line-height:20px; }
   #printSheet { display:none; }
+  footer { text-align:center; padding:6px 20px 28px; font-size:13px; color:var(--muted); }
+  footer a { color:var(--accent); font-weight:bold; text-decoration:none; }
+  footer a:hover { text-decoration:underline; }
   @media print {
     @page { size:A4; margin:0.4cm; }
     body { background:#fff; }
-    header, main { display:none !important; }
+    header, main, footer { display:none !important; }
     #printSheet { display:flex; flex-wrap:wrap; align-content:flex-start; gap:0.4cm; width:17.4cm; margin:0 auto; }
     #printSheet img { width:4cm; height:6cm; display:block; }
   }
 </style>
 </head>
 <body>
-<header>
-  <h1>Gerador de Foto 4x6 cm</h1>
-</header>
+<header></header>
 
 <main>
   <section class="panel form">
@@ -94,6 +95,10 @@
     </div>
   </section>
 </main>
+
+<footer>
+  Créditos: <a href="https://github.com/Marcosdeveloper1" target="_blank" rel="noopener noreferrer">marcosdeveloper1</a>
+</footer>
 
 <div id="printSheet"></div>
 
