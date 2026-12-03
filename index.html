@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Gerador de Foto 4x6</title>
+<style>
+  :root { --bg:#f3f4f6; --card:#fff; --ink:#111827; --muted:#6b7280; --accent:#1d4ed8; --line:#d1d5db; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#111827; color:#fff; padding:14px 20px; }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:4px 0 0; font-size:13px; color:#cbd5e1; }
+  main { display:flex; flex-wrap:wrap; gap:20px; padding:20px; max-width:980px; margin:0 auto; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .form { flex:1 1 320px; }
+  .preview { flex:0 0 auto; text-align:center; }
+  label { display:block; font-size:13px; font-weight:bold; margin:12px 0 4px; }
+  input[type=text], input[type=file] { width:100%; padding:9px; border:1px solid var(--line); border-radius:6px; font-size:15px; }
+  input[type=range] { width:100%; }
+  select { padding:8px; border:1px solid var(--line); border-radius:6px; font-size:14px; }
+  .hint { font-size:12px; color:var(--muted); margin-top:4px; }
+  .steps { margin:0 0 6px; padding-left:18px; font-size:13px; color:var(--muted); }
+  button { padding:10px 14px; border:0; border-radius:6px; font-size:14px; font-weight:bold; cursor:pointer; background:var(--accent); color:#fff; }
+  button.sec { background:#e5e7eb; color:var(--ink); }
+  button:disabled { opacity:.5; cursor:not-allowed; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  canvas#cv { width:300px; max-width:100%; border:1px solid var(--line); border-radius:4px; touch-action:none; background:#fff; }
+  .sheetwrap { width:100%; }
+  .thumbs { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .thumbs div { position:relative; }
+  .thumbs img { width:60px; height:90px; display:block; border:1px solid var(--line); }
+  .thumbs button { position:absolute; top:-6px; right:-6px; padding:0; width:20px; height:20px; border-radius:50%; background:#dc2626; font-size:12px; line-height:20px; }
+  #printSheet { display:none; }
+  @media print {
+    @page { size:A4; margin:0.4cm; }
+    body { background:#fff; }
+    header, main { display:none !important; }
+    #printSheet { display:flex; flex-wrap:wrap; align-content:flex-start; gap:0.4cm; width:17.4cm; margin:0 auto; }
+    #printSheet img { width:4cm; height:6cm; display:block; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Gerador de Foto 4x6 cm</h1>
+</header>
+
+<main>
+  <section class="panel form">
+    <label for="file" style="margin-top:0">1. Foto</label>
+    <input type="file" id="file" accept="image/*">
+
+    <label for="zoom">2. Zoom</label>
+    <input type="range" id="zoom" min="1" max="3" step="0.01" value="1" disabled>
+    <div class="hint">Arraste a foto com o mouse (ou o dedo) para centralizar o rosto.</div>
+
+    <label for="l1">3. Linha 1 (S2 fixo + nome)</label>
+    <div style="display:flex;gap:6px;align-items:stretch">
+      <div style="padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:#e5e7eb;font-size:15px;font-weight:bold;color:#374151" title="Fixo, não dá para alterar">S2</div>
+      <input type="text" id="l1" placeholder="NOME DE GUERRA" autocomplete="off" maxlength="18" style="text-transform:uppercase;flex:1">
+    </div>
+    <div class="hint">Digite só o nome de guerra (até 18 caracteres).</div>
+
+    <label for="l2">Linha 2 (SARAM, 7 números)</label>
+    <input type="text" id="l2" placeholder="7 números" autocomplete="off" inputmode="numeric" maxlength="7" pattern="[0-9]{7}">
+    <div class="hint" id="l2hint">Só números, exatamente 7 dígitos. Os botões só liberam quando o SARAM estiver completo.</div>
+
+    <label for="res">Qualidade</label>
+    <select id="res">
+      <option value="1">Padrão: 472 x 709 px (300 dpi)</option>
+      <option value="2">Alta: 944 x 1418 px (600 dpi)</option>
+    </select>
+
+    <div class="row">
+      <button id="dl" disabled>Baixar PNG</button>
+      <button id="add" class="sec" disabled>Adicionar à folha A4</button>
+    </div>
+  </section>
+
+  <section class="panel preview">
+    <canvas id="cv" width="472" height="709"></canvas>
+    <div class="hint">Pré-visualização (tamanho real: 4 x 6 cm)</div>
+  </section>
+
+  <section class="panel sheetwrap">
+    <strong style="font-size:14px">Folha A4 para impressão</strong>
+    <div class="hint">Cada cartão adicionado sai com exatos 4 x 6 cm. Cabem 16 por folha, com 0,4 cm de espaço entre eles para o corte. Na hora de imprimir, deixe a escala em 100% (sem "ajustar à página").</div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="row">
+      <button id="print" disabled>Imprimir folha</button>
+      <button id="clear" class="sec" disabled>Limpar folha</button>
+    </div>
+  </section>
+</main>
+
+<div id="printSheet"></div>
+
+<script>
+(function () {
+  // ======= CONFIGURAÇÃO DO MODELO (em pixels, a 300 dpi: 4x6 cm = 472x709) =======
+  var W = 472, H = 709;
+  var CFG = {
+    bg: '#dde3ea',          // cor do cartão
+    photoX: 43, photoY: 12, // posição da foto
+    photoW: 386, photoH: 435,
+    line1Y: 496,            // centro vertical da linha 1
+    line2Y: 574,            // centro vertical da linha 2
+    fontSize: 56,           // tamanho padrão do texto (px)
+    minFont: 30,            // menor tamanho permitido ao encolher
+    maxTextW: 436,          // largura máxima do texto
+    fontFamily: 'Arial, Helvetica, "Liberation Sans", sans-serif',
+    textColor: '#000000'
+  };
+  // ================================================================================
+
+  var cv = document.getElementById('cv');
+  var ctx = cv.getContext('2d');
+  var $ = function (id) { return document.getElementById(id); };
+  var img = null, zoom = 1, offX = 0, offY = 0;
+  var sheet = [];
+
+  function fitText(c, text, size, maxW) {
+    var s = size;
+    c.font = 'bold ' + s + 'px ' + CFG.fontFamily;
+    while (c.measureText(text).width > maxW && s > CFG.minFont) {
+      s -= 1;
+      c.font = 'bold ' + s + 'px ' + CFG.fontFamily;
+    }
+    return s;
+  }
+
+  function clamp() {
+    if (!img) return;
+    var base = Math.max(CFG.photoW / img.width, CFG.photoH / img.height) * zoom;
+    var dw = img.width * base, dh = img.height * base;
+    var mx = (dw - CFG.photoW) / 2, my = (dh - CFG.photoH) / 2;
+    offX = Math.max(-mx, Math.min(mx, offX));
+    offY = Math.max(-my, Math.min(my, offY));
+  }
+
+  function draw(c, scale) {
+    c.save();
+    c.scale(scale, scale);
+    c.fillStyle = CFG.bg;
+    c.fillRect(0, 0, W, H);
+
+    // foto
+    c.save();
+    c.beginPath();
+    c.rect(CFG.photoX, CFG.photoY, CFG.photoW, CFG.photoH);
+    c.clip();
+    if (img) {
+      var base = Math.max(CFG.photoW / img.width, CFG.photoH / img.height) * zoom;
+      var dw = img.width * base, dh = img.height * base;
+      var dx = CFG.photoX + (CFG.photoW - dw) / 2 + offX;
+      var dy = CFG.photoY + (CFG.photoH - dh) / 2 + offY;
+      c.drawImage(img, dx, dy, dw, dh);
+    } else {
+      c.fillStyle = '#b8c0cc';
+      c.fillRect(CFG.photoX, CFG.photoY, CFG.photoW, CFG.photoH);
+      c.fillStyle = '#6b7280';
+      c.font = 'bold 28px ' + CFG.fontFamily;
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('Escolha uma foto', W / 2, CFG.photoY + CFG.photoH / 2);
+    }
+    c.restore();
+
+    // texto
+    c.fillStyle = CFG.textColor;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    var nm = $('l1').value.trim().toUpperCase();
+    var t1 = nm ? 'S2 ' + nm : '';
+    var t2 = $('l2').value.trim();
+    if (t1) { fitText(c, t1, CFG.fontSize, CFG.maxTextW); c.fillText(t1, W / 2, CFG.line1Y); }
+    if (t2) { fitText(c, t2, CFG.fontSize, CFG.maxTextW); c.fillText(t2, W / 2, CFG.line2Y); }
+    c.restore();
+  }
+
+  function refresh() {
+    clamp();
+    draw(ctx, 1);
+    var saramOk = /^\d{7}$/.test($('l2').value);
+    var h = $('l2hint');
+    var n = $('l2').value.length;
+    if (n === 0 || saramOk) {
+      h.style.color = '';
+      h.textContent = saramOk ? 'SARAM ok (7 dígitos).' : 'Só números, exatamente 7 dígitos. Os botões só liberam quando o SARAM estiver completo.';
+    } else {
+      h.style.color = '#dc2626';
+      h.textContent = 'Faltam ' + (7 - n) + ' dígito(s). O SARAM precisa ter exatamente 7 números.';
+    }
+    var ready = !!img && $('l1').value.trim() && saramOk;
+    $('dl').disabled = !ready;
+    $('add').disabled = !ready;
+  }
+
+  function renderFull() {
+    var s = parseInt($('res').value, 10) || 1;
+    var out = document.createElement('canvas');
+    out.width = W * s; out.height = H * s;
+    draw(out.getContext('2d'), s);
+    return out;
+  }
+
+  function safeName() {
+    var n = ($('l2').value + '-' + $('l1').value).trim()
+      .replace(/[^\p{L}\p{N} ._-]/gu, '').replace(/\s+/g, '-');
+    return (n || 'foto') + '.png';
+  }
+
+  // carregar foto
+  $('file').addEventListener('change', function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    var url = URL.createObjectURL(f);
+    var im = new Image();
+    im.onload = function () {
+      img = im; zoom = 1; offX = 0; offY = 0;
+      $('zoom').value = 1; $('zoom').disabled = false;
+      refresh();
+    };
+    im.onerror = function () { alert('Não consegui abrir essa imagem. Tente outro arquivo (JPG ou PNG).'); };
+    im.src = url;
+  });
+
+  $('zoom').addEventListener('input', function () { zoom = parseFloat(this.value); refresh(); });
+  $('l1').addEventListener('input', function () {
+    // só letras, espaço, ponto, hífen e apóstrofo; maiúsculo; máximo 18 (inclusive ao colar)
+    this.value = this.value.replace(/[^\p{L} '.-]/gu, '').toUpperCase().slice(0, 18);
+    refresh();
+  });
+  $('l2').addEventListener('input', function () {
+    // aceita só dígitos e no máximo 7 (inclusive ao colar)
+    this.value = this.value.replace(/\D/g, '').slice(0, 7);
+    refresh();
+  });
+
+  // arrastar a foto
+  var dragging = false, lx = 0, ly = 0;
+  cv.addEventListener('pointerdown', function (e) {
+    if (!img) return;
+    dragging = true; lx = e.clientX; ly = e.clientY;
+    cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', function (e) {
+    if (!dragging) return;
+    var k = W / cv.getBoundingClientRect().width;
+    offX += (e.clientX - lx) * k;
+    offY += (e.clientY - ly) * k;
+    lx = e.clientX; ly = e.clientY;
+    refresh();
+  });
+  function stop() { dragging = false; }
+  cv.addEventListener('pointerup', stop);
+  cv.addEventListener('pointercancel', stop);
+
+  // baixar
+  $('dl').addEventListener('click', function () {
+    renderFull().toBlob(function (blob) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = safeName();
+      document.body.appendChild(a); a.click(); a.remove();
+    }, 'image/png');
+  });
+
+  // folha A4
+  function renderSheet() {
+    var th = $('thumbs'), ps = $('printSheet');
+    th.innerHTML = ''; ps.innerHTML = '';
+    sheet.forEach(function (src, i) {
+      var d = document.createElement('div');
+      var im = document.createElement('img'); im.src = src;
+      var b = document.createElement('button'); b.textContent = '×'; b.title = 'Remover';
+      b.onclick = function () { sheet.splice(i, 1); renderSheet(); };
+      d.appendChild(im); d.appendChild(b); th.appendChild(d);
+      var p = document.createElement('img'); p.src = src; ps.appendChild(p);
+    });
+    $('print').disabled = sheet.length === 0;
+    $('clear').disabled = sheet.length === 0;
+  }
+  $('add').addEventListener('click', function () {
+    if (sheet.length >= 16) { alert('A folha A4 já está cheia (16 cartões). Imprima e comece outra.'); return; }
+    sheet.push(renderFull().toDataURL('image/png'));
+    renderSheet();
+  });
+  $('clear').addEventListener('click', function () { sheet = []; renderSheet(); });
+  $('print').addEventListener('click', function () { window.print(); });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
